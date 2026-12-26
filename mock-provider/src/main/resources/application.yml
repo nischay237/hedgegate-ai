@@ -1,0 +1,18 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: hedgegate-mock-provider
+
+mock:
+  provider:
+    name: ${MOCK_PROVIDER_NAME:mock-primary}
+    default-model: ${MOCK_PROVIDER_DEFAULT_MODEL:hedgegate-mock-v1}
+    base-latency-ms: ${MOCK_BASE_LATENCY_MS:80}
+    jitter-ms: ${MOCK_JITTER_MS:20}
+    failure-rate: ${MOCK_FAILURE_RATE:0.0}
+    force-failure: ${MOCK_FORCE_FAILURE:false}
+    failure-http-status: ${MOCK_FAILURE_HTTP_STATUS:503}
+    healthy: ${MOCK_HEALTHY:true}
+    response-template: "${MOCK_RESPONSE_TEMPLATE:[{provider}] Processed prompt: {prompt}}"

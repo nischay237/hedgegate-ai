@@ -1,0 +1,40 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: hedgegate-gateway
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+hedgegate:
+  routing:
+    default-provider-id: ${HEDGEGATE_DEFAULT_PROVIDER_ID:primary-openai-compat}
+  providers:
+    primary:
+      id: ${HEDGEGATE_PRIMARY_ID:primary-openai-compat}
+      display-name: ${HEDGEGATE_PRIMARY_NAME:Primary Inference Provider}
+      base-url: ${HEDGEGATE_PRIMARY_BASE_URL:http://localhost:8081}
+      inference-path: ${HEDGEGATE_PRIMARY_INFER_PATH:/v1/infer}
+      health-path: ${HEDGEGATE_PRIMARY_HEALTH_PATH:/health}
+      default-model: ${HEDGEGATE_PRIMARY_MODEL:hedgegate-gpt-primary}
+      connect-timeout: ${HEDGEGATE_PRIMARY_CONNECT_TIMEOUT:2s}
+      response-timeout: ${HEDGEGATE_PRIMARY_RESPONSE_TIMEOUT:10s}
+      enabled: ${HEDGEGATE_PRIMARY_ENABLED:true}
+    backup:
+      id: ${HEDGEGATE_BACKUP_ID:backup-claude-compat}
+      display-name: ${HEDGEGATE_BACKUP_NAME:Backup Inference Provider}
+      base-url: ${HEDGEGATE_BACKUP_BASE_URL:http://localhost:8082}
+      inference-path: ${HEDGEGATE_BACKUP_INFER_PATH:/v1/infer}
+      health-path: ${HEDGEGATE_BACKUP_HEALTH_PATH:/health}
+      default-model: ${HEDGEGATE_BACKUP_MODEL:hedgegate-claude-backup}
+      connect-timeout: ${HEDGEGATE_BACKUP_CONNECT_TIMEOUT:2s}
+      response-timeout: ${HEDGEGATE_BACKUP_RESPONSE_TIMEOUT:10s}
+      enabled: ${HEDGEGATE_BACKUP_ENABLED:true}
