@@ -7,10 +7,12 @@ import com.hedgegate.gateway.api.GatewayDtos.GatewayHealthResponse;
 import com.hedgegate.gateway.api.GatewayDtos.InferenceRequest;
 import com.hedgegate.gateway.api.GatewayDtos.InferenceResponse;
 import com.hedgegate.gateway.api.GatewayDtos.ProvidersResponse;
+import com.hedgegate.gateway.hedging.HedgeBudgetLimiter;
 import com.hedgegate.gateway.observability.CorrelationContext;
 import com.hedgegate.gateway.provider.ProviderRole;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -19,12 +21,14 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -34,6 +38,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
+@AutoConfigureObservability
 class InferenceGatewayIntegrationTest {
 
     private static StubUpstreamServer primaryServer;
@@ -41,6 +46,12 @@ class InferenceGatewayIntegrationTest {
 
     @Autowired
     private WebTestClient webTestClient;
+
+    @Autowired
+    private CircuitBreakerRegistry circuitBreakerRegistry;
+
+    @Autowired
+    private HedgeBudgetLimiter budgetLimiter;
 
     @BeforeAll
     static void startStubServers() throws IOException {
@@ -62,6 +73,8 @@ class InferenceGatewayIntegrationTest {
     void resetStubs() {
         primaryServer.reset();
         backupServer.reset();
+        circuitBreakerRegistry.circuitBreaker("primaryProvider").reset();
+        budgetLimiter.resetTokens(5);
     }
 
     @DynamicPropertySource
@@ -70,10 +83,12 @@ class InferenceGatewayIntegrationTest {
         registry.add("hedgegate.providers.backup.base-url", () -> backupServer.baseUrl());
         registry.add("hedgegate.providers.primary.response-timeout", () -> "2s");
         registry.add("hedgegate.providers.backup.response-timeout", () -> "2s");
+        registry.add("hedgegate.hedging.delay-ms", () -> "350");
+        registry.add("hedgegate.hedging.timeout-ms", () -> "2500");
     }
 
     @Test
-    void routesDefaultInferenceToPrimaryAndPropagatesCorrelationIds() {
+    void routesDefaultInferenceToFastPrimaryWithMetadataHeaders() {
         InferenceRequest request = new InferenceRequest(
                 "Explain tail latency hedging in one sentence.",
                 null,
@@ -85,27 +100,58 @@ class InferenceGatewayIntegrationTest {
 
         InferenceResponse response = webTestClient.post()
                 .uri("/api/v1/inference")
-                .header(CorrelationContext.CORRELATION_ID_HEADER, "corr-phase1-001")
+                .header(CorrelationContext.CORRELATION_ID_HEADER, "corr-phase2-001")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(request)
                 .exchange()
                 .expectStatus().isOk()
-                .expectHeader().valueEquals(CorrelationContext.CORRELATION_ID_HEADER, "corr-phase1-001")
+                .expectHeader().valueEquals(CorrelationContext.CORRELATION_ID_HEADER, "corr-phase2-001")
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_PROVIDER_HEADER, "primary-openai-compat")
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_HEDGED_HEADER, "false")
                 .expectHeader().exists(CorrelationContext.REQUEST_ID_HEADER)
                 .expectBody(InferenceResponse.class)
                 .returnResult()
                 .getResponseBody();
 
         assertThat(response).isNotNull();
-        assertThat(response.correlationId()).isEqualTo("corr-phase1-001");
+        assertThat(response.correlationId()).isEqualTo("corr-phase2-001");
         assertThat(response.requestId()).isNotBlank();
         assertThat(response.providerId()).isEqualTo("primary-openai-compat");
         assertThat(response.providerRole()).isEqualTo(ProviderRole.PRIMARY);
+        assertThat(response.hedged()).isFalse();
         assertThat(response.output()).contains("stub-primary");
         assertThat(response.usage().totalTokens()).isGreaterThan(0);
 
-        assertThat(primaryServer.lastCorrelationId.get()).isEqualTo("corr-phase1-001");
+        assertThat(primaryServer.lastCorrelationId.get()).isEqualTo("corr-phase2-001");
         assertThat(primaryServer.lastRequestId.get()).isEqualTo(response.requestId());
+    }
+
+    @Test
+    void hedgesToBackupWhenPrimarySuffersTailLatencySpike() {
+        primaryServer.inferDelayMs.set(900);
+        backupServer.inferDelayMs.set(10);
+
+        InferenceRequest request = new InferenceRequest("Trigger tail-latency hedge", null, null, null, null, null);
+
+        InferenceResponse response = webTestClient.post()
+                .uri("/api/v1/inference")
+                .header(CorrelationContext.CORRELATION_ID_HEADER, "corr-hedge-spike")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_PROVIDER_HEADER, "backup-claude-compat")
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_HEDGED_HEADER, "true")
+                .expectHeader().valueEquals(CorrelationContext.CORRELATION_ID_HEADER, "corr-hedge-spike")
+                .expectBody(InferenceResponse.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(response).isNotNull();
+        assertThat(response.providerId()).isEqualTo("backup-claude-compat");
+        assertThat(response.providerRole()).isEqualTo(ProviderRole.BACKUP);
+        assertThat(response.hedged()).isTrue();
+        assertThat(response.routingDecision()).isEqualTo("BACKUP_HEDGE_WIN");
     }
 
     @Test
@@ -125,6 +171,8 @@ class InferenceGatewayIntegrationTest {
                 .bodyValue(request)
                 .exchange()
                 .expectStatus().isOk()
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_PROVIDER_HEADER, "backup-claude-compat")
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_HEDGED_HEADER, "false")
                 .expectBody(InferenceResponse.class)
                 .returnResult()
                 .getResponseBody();
@@ -134,6 +182,51 @@ class InferenceGatewayIntegrationTest {
         assertThat(response.providerRole()).isEqualTo(ProviderRole.BACKUP);
         assertThat(response.model()).isEqualTo("custom-backup-model");
         assertThat(response.output()).contains("stub-backup");
+    }
+
+    @Test
+    void failsOverImmediatelyToBackupWhenPrimaryReturns503() {
+        primaryServer.inferStatusCode.set(503);
+
+        InferenceRequest request = new InferenceRequest("Failover test", null, null, null, null, null);
+
+        InferenceResponse response = webTestClient.post()
+                .uri("/api/v1/inference")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_PROVIDER_HEADER, "backup-claude-compat")
+                .expectHeader().valueEquals(CorrelationContext.HEDGEGATE_HEDGED_HEADER, "false")
+                .expectBody(InferenceResponse.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(response).isNotNull();
+        assertThat(response.providerId()).isEqualTo("backup-claude-compat");
+        assertThat(response.routingDecision()).isEqualTo("BACKUP_FAILOVER_ON_ERROR");
+    }
+
+    @Test
+    void propagatesUpstreamFailureWhenBothProvidersReturn503() {
+        primaryServer.inferStatusCode.set(503);
+        backupServer.inferStatusCode.set(503);
+
+        InferenceRequest request = new InferenceRequest("Trigger total outage", null, null, null, null, null);
+
+        ApiErrorResponse error = webTestClient.post()
+                .uri("/api/v1/inference")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus().isEqualTo(502)
+                .expectBody(ApiErrorResponse.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(error).isNotNull();
+        assertThat(error.code()).isEqualTo("PROVIDER_INVOCATION_FAILED");
+        assertThat(error.message()).contains("HTTP 503");
     }
 
     @Test
@@ -177,24 +270,28 @@ class InferenceGatewayIntegrationTest {
     }
 
     @Test
-    void propagatesUpstreamFailureWithoutFakingResponse() {
-        primaryServer.inferStatusCode.set(503);
-
-        InferenceRequest request = new InferenceRequest("Trigger failure", null, null, null, null, null);
-
-        ApiErrorResponse error = webTestClient.post()
+    void exposesCustomMetricsOnPrometheusEndpoint() {
+        webTestClient.post()
                 .uri("/api/v1/inference")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(request)
+                .bodyValue(new InferenceRequest("Record Prometheus metrics", null, null, null, null, null))
                 .exchange()
-                .expectStatus().isEqualTo(502)
-                .expectBody(ApiErrorResponse.class)
+                .expectStatus().isOk();
+
+        String scrape = webTestClient.get()
+                .uri("/actuator/prometheus")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(error).isNotNull();
-        assertThat(error.code()).isEqualTo("PROVIDER_INVOCATION_FAILED");
-        assertThat(error.message()).contains("HTTP 503");
+        assertThat(scrape).isNotNull();
+        assertThat(scrape).contains("hedgegate_requests_total");
+        assertThat(scrape).contains("hedgegate_hedge_triggered_total");
+        assertThat(scrape).contains("hedgegate_hedge_skipped_budget_total");
+        assertThat(scrape).contains("hedgegate_winner_total");
+        assertThat(scrape).contains("hedgegate_primary_errors_total");
     }
 
     @Test
@@ -261,6 +358,7 @@ class InferenceGatewayIntegrationTest {
         private final String name;
         final AtomicBoolean healthy = new AtomicBoolean(true);
         final AtomicInteger inferStatusCode = new AtomicInteger(200);
+        final AtomicLong inferDelayMs = new AtomicLong(5);
         final AtomicReference<String> lastRequestId = new AtomicReference<>();
         final AtomicReference<String> lastCorrelationId = new AtomicReference<>();
 
@@ -280,6 +378,7 @@ class InferenceGatewayIntegrationTest {
         void reset() {
             healthy.set(true);
             inferStatusCode.set(200);
+            inferDelayMs.set(5);
             lastRequestId.set(null);
             lastCorrelationId.set(null);
         }
@@ -292,6 +391,15 @@ class InferenceGatewayIntegrationTest {
             lastRequestId.set(exchange.getRequestHeaders().getFirst(CorrelationContext.REQUEST_ID_HEADER));
             lastCorrelationId.set(exchange.getRequestHeaders().getFirst(CorrelationContext.CORRELATION_ID_HEADER));
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+
+            long delay = inferDelayMs.get();
+            if (delay > 0) {
+                try {
+                    Thread.sleep(delay);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
 
             int status = inferStatusCode.get();
             if (status != 200) {
@@ -307,9 +415,9 @@ class InferenceGatewayIntegrationTest {
                       "output": "[%s] completed inference",
                       "promptTokens": 12,
                       "completionTokens": 18,
-                      "providerLatencyMs": 15
+                      "providerLatencyMs": %d
                     }
-                    """.formatted(name, model, name);
+                    """.formatted(name, model, name, delay);
             writeJson(exchange, 200, payload);
         }
 

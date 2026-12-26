@@ -29,7 +29,7 @@ services:
       SERVER_PORT: 8082
       MOCK_PROVIDER_NAME: mock-backup
       MOCK_PROVIDER_DEFAULT_MODEL: hedgegate-claude-backup
-      MOCK_BASE_LATENCY_MS: 90
+      MOCK_BASE_LATENCY_MS: 80
       MOCK_JITTER_MS: 20
       MOCK_FAILURE_RATE: 0.0
       MOCK_HEALTHY: "true"
@@ -56,6 +56,11 @@ services:
       HEDGEGATE_DEFAULT_PROVIDER_ID: primary-openai-compat
       HEDGEGATE_PRIMARY_BASE_URL: http://mock-primary:8081
       HEDGEGATE_BACKUP_BASE_URL: http://mock-backup:8082
+      HEDGEGATE_HEDGING_ENABLED: "true"
+      HEDGEGATE_HEDGING_DELAY_MS: 150
+      HEDGEGATE_HEDGING_TIMEOUT_MS: 3000
+      HEDGEGATE_HEDGING_MAX_BUDGET_PERCENT: 10
+      HEDGEGATE_HEDGING_MAX_TOKENS: 10
     ports:
       - "8080:8080"
     healthcheck:
@@ -63,3 +68,14 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: hedgegate-prometheus
+    depends_on:
+      gateway:
+        condition: service_healthy
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"

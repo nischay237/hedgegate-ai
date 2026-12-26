@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.support.WebExchangeBindException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.ServerWebInputException;
 import reactor.core.publisher.Mono;
@@ -98,6 +99,24 @@ public class GlobalExceptionHandler {
                 ex.getStatus(),
                 "PROVIDER_INVOCATION_FAILED",
                 ex.getMessage(),
+                exchange,
+                List.of()
+        ));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public Mono<ResponseEntity<ApiErrorResponse>> handleResponseStatus(
+            ResponseStatusException ex,
+            ServerWebExchange exchange
+    ) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        if (status == null) {
+            status = HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+        return Mono.just(buildResponse(
+                status,
+                "HTTP_" + status.value(),
+                ex.getReason() != null ? ex.getReason() : status.getReasonPhrase(),
                 exchange,
                 List.of()
         ));

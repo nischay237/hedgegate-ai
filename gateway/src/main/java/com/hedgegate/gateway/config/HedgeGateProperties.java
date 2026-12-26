@@ -1,6 +1,8 @@
 package com.hedgegate.gateway.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
@@ -17,6 +19,10 @@ public class HedgeGateProperties {
 
     @Valid
     @NotNull
+    private HedgingProperties hedging = new HedgingProperties();
+
+    @Valid
+    @NotNull
     private ProvidersProperties providers = new ProvidersProperties();
 
     public RoutingProperties getRouting() {
@@ -25,6 +31,14 @@ public class HedgeGateProperties {
 
     public void setRouting(RoutingProperties routing) {
         this.routing = routing;
+    }
+
+    public HedgingProperties getHedging() {
+        return hedging;
+    }
+
+    public void setHedging(HedgingProperties hedging) {
+        this.hedging = hedging;
     }
 
     public ProvidersProperties getProviders() {
@@ -37,7 +51,7 @@ public class HedgeGateProperties {
 
     public static class RoutingProperties {
         @NotBlank
-        private String defaultProviderId;
+        private String defaultProviderId = "primary-openai-compat";
 
         public String getDefaultProviderId() {
             return defaultProviderId;
@@ -45,6 +59,89 @@ public class HedgeGateProperties {
 
         public void setDefaultProviderId(String defaultProviderId) {
             this.defaultProviderId = defaultProviderId;
+        }
+    }
+
+    public static class HedgingProperties {
+        private boolean enabled = true;
+
+        @Min(1)
+        @Max(30000)
+        private long delayMs = 150;
+
+        @Min(50)
+        @Max(120000)
+        private long timeoutMs = 3000;
+
+        @Min(0)
+        @Max(100)
+        private int maxBudgetPercent = 10;
+
+        @Min(0)
+        @Max(10000)
+        private int maxTokens = 10;
+
+        @Min(0)
+        @Max(10000)
+        private int initialTokens = 2;
+
+        @NotBlank
+        private String circuitBreakerName = "primaryProvider";
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public long getDelayMs() {
+            return delayMs;
+        }
+
+        public void setDelayMs(long delayMs) {
+            this.delayMs = delayMs;
+        }
+
+        public long getTimeoutMs() {
+            return timeoutMs;
+        }
+
+        public void setTimeoutMs(long timeoutMs) {
+            this.timeoutMs = timeoutMs;
+        }
+
+        public int getMaxBudgetPercent() {
+            return maxBudgetPercent;
+        }
+
+        public void setMaxBudgetPercent(int maxBudgetPercent) {
+            this.maxBudgetPercent = maxBudgetPercent;
+        }
+
+        public int getMaxTokens() {
+            return maxTokens;
+        }
+
+        public void setMaxTokens(int maxTokens) {
+            this.maxTokens = maxTokens;
+        }
+
+        public int getInitialTokens() {
+            return initialTokens;
+        }
+
+        public void setInitialTokens(int initialTokens) {
+            this.initialTokens = initialTokens;
+        }
+
+        public String getCircuitBreakerName() {
+            return circuitBreakerName;
+        }
+
+        public void setCircuitBreakerName(String circuitBreakerName) {
+            this.circuitBreakerName = circuitBreakerName;
         }
     }
 

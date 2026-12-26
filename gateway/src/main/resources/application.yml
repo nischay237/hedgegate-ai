@@ -9,14 +9,42 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests: 0.5,0.95,0.99
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      primaryProvider:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
 
 hedgegate:
   routing:
     default-provider-id: ${HEDGEGATE_DEFAULT_PROVIDER_ID:primary-openai-compat}
+  hedging:
+    enabled: ${HEDGEGATE_HEDGING_ENABLED:true}
+    delay-ms: ${HEDGEGATE_HEDGING_DELAY_MS:150}
+    timeout-ms: ${HEDGEGATE_HEDGING_TIMEOUT_MS:3000}
+    max-budget-percent: ${HEDGEGATE_HEDGING_MAX_BUDGET_PERCENT:10}
+    max-tokens: ${HEDGEGATE_HEDGING_MAX_TOKENS:10}
+    initial-tokens: ${HEDGEGATE_HEDGING_INITIAL_TOKENS:2}
+    circuit-breaker-name: ${HEDGEGATE_PRIMARY_CIRCUIT_BREAKER:primaryProvider}
   providers:
     primary:
       id: ${HEDGEGATE_PRIMARY_ID:primary-openai-compat}

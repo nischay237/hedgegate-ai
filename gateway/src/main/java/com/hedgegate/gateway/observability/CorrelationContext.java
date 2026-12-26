@@ -7,6 +7,8 @@ public final class CorrelationContext {
 
     public static final String REQUEST_ID_HEADER = "X-Request-Id";
     public static final String CORRELATION_ID_HEADER = "X-Correlation-Id";
+    public static final String HEDGEGATE_PROVIDER_HEADER = "X-HedgeGate-Provider";
+    public static final String HEDGEGATE_HEDGED_HEADER = "X-HedgeGate-Hedged";
 
     public static final String REQUEST_ID_ATTR = "hedgegate.requestId";
     public static final String CORRELATION_ID_ATTR = "hedgegate.correlationId";

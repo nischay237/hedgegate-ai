@@ -4,6 +4,7 @@ import com.hedgegate.gateway.api.GatewayDtos.GatewayHealthResponse;
 import com.hedgegate.gateway.api.GatewayDtos.InferenceRequest;
 import com.hedgegate.gateway.api.GatewayDtos.InferenceResponse;
 import com.hedgegate.gateway.api.GatewayDtos.ProvidersResponse;
+import com.hedgegate.gateway.observability.CorrelationContext;
 import com.hedgegate.gateway.routing.InferenceGatewayService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -28,7 +29,10 @@ public class InferenceGatewayController {
     @PostMapping("/inference")
     public Mono<ResponseEntity<InferenceResponse>> infer(@Valid @RequestBody InferenceRequest request) {
         return gatewayService.executeInference(request)
-                .map(ResponseEntity::ok);
+                .map(response -> ResponseEntity.ok()
+                        .header(CorrelationContext.HEDGEGATE_PROVIDER_HEADER, response.providerId())
+                        .header(CorrelationContext.HEDGEGATE_HEDGED_HEADER, String.valueOf(response.hedged()))
+                        .body(response));
     }
 
     @GetMapping("/providers")

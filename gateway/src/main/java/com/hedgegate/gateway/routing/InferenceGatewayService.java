@@ -12,6 +12,7 @@ import com.hedgegate.gateway.observability.CorrelationContext;
 import com.hedgegate.gateway.provider.InferenceProvider;
 import com.hedgegate.gateway.provider.ProviderModels.ProviderHealthResult;
 import com.hedgegate.gateway.provider.ProviderModels.ProviderInferenceCommand;
+import com.hedgegate.gateway.provider.ProviderModels.ProviderInferenceResult;
 import com.hedgegate.gateway.provider.ProviderRegistry;
 import java.time.Instant;
 import java.util.List;
@@ -27,16 +28,16 @@ public class InferenceGatewayService {
 
     private static final Logger log = LoggerFactory.getLogger(InferenceGatewayService.class);
 
-    private final InferenceRouter router;
+    private final HedgedInferenceRouter hedgedRouter;
     private final ProviderRegistry providerRegistry;
     private final HedgeGateProperties properties;
 
     public InferenceGatewayService(
-            InferenceRouter router,
+            HedgedInferenceRouter hedgedRouter,
             ProviderRegistry providerRegistry,
             HedgeGateProperties properties
     ) {
-        this.router = router;
+        this.hedgedRouter = hedgedRouter;
         this.providerRegistry = providerRegistry;
         this.properties = properties;
     }
@@ -46,15 +47,6 @@ public class InferenceGatewayService {
             String requestId = CorrelationContext.requestIdFrom(ctx);
             String correlationId = CorrelationContext.correlationIdFrom(ctx);
             long startedNanos = System.nanoTime();
-
-            InferenceProvider selectedProvider = router.selectProvider(request.providerId());
-            log.info(
-                    "Routing inference requestId={} correlationId={} providerId={} role={}",
-                    requestId,
-                    correlationId,
-                    selectedProvider.id(),
-                    selectedProvider.role()
-            );
 
             ProviderInferenceCommand command = new ProviderInferenceCommand(
                     requestId,
@@ -66,9 +58,19 @@ public class InferenceGatewayService {
                     request.metadata() == null ? Map.of() : Map.copyOf(request.metadata())
             );
 
-            return selectedProvider.infer(command)
-                    .map(result -> {
+            return hedgedRouter.execute(request.providerId(), command)
+                    .map(outcome -> {
+                        ProviderInferenceResult result = outcome.result();
                         long totalLatencyMs = Math.max(0L, (System.nanoTime() - startedNanos) / 1_000_000L);
+                        log.info(
+                                "Completed inference requestId={} correlationId={} providerId={} hedged={} decision={} totalLatencyMs={}",
+                                requestId,
+                                correlationId,
+                                result.providerId(),
+                                outcome.hedged(),
+                                outcome.routingDecision(),
+                                totalLatencyMs
+                        );
                         return new InferenceResponse(
                                 requestId,
                                 correlationId,
@@ -83,7 +85,9 @@ public class InferenceGatewayService {
                                 ),
                                 result.providerLatencyMs(),
                                 totalLatencyMs,
-                                result.completedAt()
+                                result.completedAt(),
+                                outcome.hedged(),
+                                outcome.routingDecision()
                         );
                     });
         });

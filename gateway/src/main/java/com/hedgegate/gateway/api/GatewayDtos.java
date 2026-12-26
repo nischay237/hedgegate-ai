@@ -54,7 +54,9 @@ public final class GatewayDtos {
             TokenUsageDto usage,
             long providerLatencyMs,
             long totalLatencyMs,
-            Instant completedAt
+            Instant completedAt,
+            boolean hedged,
+            String routingDecision
     ) {}
 
     public record ProviderInfoDto(
