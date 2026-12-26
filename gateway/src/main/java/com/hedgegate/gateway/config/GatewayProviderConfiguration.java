@@ -59,7 +59,10 @@ public class GatewayProviderConfiguration {
     }
 
     @Bean
-    public ProviderRegistry providerRegistry(List<InferenceProvider> providers) {
-        return new ProviderRegistry(providers);
+    public ProviderRegistry providerRegistry(List<InferenceProvider> providers, HedgeGateProperties properties) {
+        ProviderRegistry registry = new ProviderRegistry(providers);
+        registry.attachInitialConfig(properties.getProviders().getPrimary(), ProviderRole.PRIMARY, 1);
+        registry.attachInitialConfig(properties.getProviders().getBackup(), ProviderRole.BACKUP, 2);
+        return registry;
     }
 }

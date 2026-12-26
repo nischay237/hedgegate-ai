@@ -107,6 +107,20 @@ public class GlobalExceptionHandler {
         ));
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public Mono<ResponseEntity<ApiErrorResponse>> handleIllegalArgument(
+            IllegalArgumentException ex,
+            ServerWebExchange exchange
+    ) {
+        return Mono.just(buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_CONFIGURATION",
+                SecretRedactor.redact(ex.getMessage()),
+                exchange,
+                List.of()
+        ));
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public Mono<ResponseEntity<ApiErrorResponse>> handleResponseStatus(
             ResponseStatusException ex,

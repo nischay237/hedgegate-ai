@@ -18,8 +18,8 @@ public class HedgeBudgetLimiter {
 
     public static final int UNITS_PER_TOKEN = 100;
 
-    private final int maxBudgetPercent;
-    private final int maxUnits;
+    private volatile int maxBudgetPercent;
+    private volatile int maxUnits;
     private final AtomicInteger scaledUnits;
 
     @Autowired
@@ -49,17 +49,33 @@ public class HedgeBudgetLimiter {
         this.scaledUnits = new AtomicInteger(clampedInitial);
     }
 
+    public void reconfigure(int newMaxBudgetPercent, int newMaxTokens) {
+        if (newMaxBudgetPercent < 0 || newMaxBudgetPercent > 100) {
+            throw new IllegalArgumentException("maxBudgetPercent must be between 0 and 100");
+        }
+        if (newMaxTokens < 0) {
+            throw new IllegalArgumentException("maxTokens must be >= 0");
+        }
+        int newMaxUnits = Math.multiplyExact(newMaxTokens, UNITS_PER_TOKEN);
+        this.maxBudgetPercent = newMaxBudgetPercent;
+        this.maxUnits = newMaxUnits;
+        if (newMaxBudgetPercent == 0 || newMaxUnits == 0) {
+            this.scaledUnits.set(0);
+        } else {
+            this.scaledUnits.updateAndGet(curr -> Math.min(curr, newMaxUnits));
+        }
+    }
+
     /**
      * Accrues fractional hedge budget for one incoming inference request.
      */
     public void recordRequest() {
-        if (maxBudgetPercent == 0 || maxUnits == 0) {
+        int pct = this.maxBudgetPercent;
+        int cap = this.maxUnits;
+        if (pct == 0 || cap == 0) {
             return;
         }
-        scaledUnits.accumulateAndGet(maxBudgetPercent, (current, delta) -> {
-            int next = current + delta;
-            return Math.min(maxUnits, next);
-        });
+        scaledUnits.accumulateAndGet(pct, (current, delta) -> Math.min(cap, current + delta));
     }
 
     /**
@@ -68,7 +84,7 @@ public class HedgeBudgetLimiter {
      * @return {@code true} if a token was available and consumed, {@code false} otherwise
      */
     public boolean tryConsume() {
-        if (maxBudgetPercent == 0 || maxUnits == 0) {
+        if (this.maxBudgetPercent == 0 || this.maxUnits == 0) {
             return false;
         }
         while (true) {
@@ -99,9 +115,10 @@ public class HedgeBudgetLimiter {
     }
 
     public void resetTokens(int tokens) {
+        int cap = this.maxUnits;
         int clamped = maxBudgetPercent == 0
                 ? 0
-                : Math.max(0, Math.min(maxUnits, Math.multiplyExact(tokens, UNITS_PER_TOKEN)));
+                : Math.max(0, Math.min(cap, Math.multiplyExact(tokens, UNITS_PER_TOKEN)));
         scaledUnits.set(clamped);
     }
 }

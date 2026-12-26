@@ -81,7 +81,24 @@ All upstream error messages are passed through `SecretRedactor` before logging o
 
 ---
 
-## 5. Prometheus Metrics (`GET /actuator/prometheus`)
+## 5. Control-Plane Dashboard Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/providers` | Register a new `MOCK` or `OPENAI_COMPATIBLE` provider (API keys stored masked) |
+| `PUT` | `/api/v1/providers/{id}` | Update provider settings (blank `apiKey` preserves stored key) |
+| `DELETE` | `/api/v1/providers/{id}` | Remove a provider (requires >= 1 provider remaining) |
+| `POST` | `/api/v1/providers/{id}/test` | Execute live connectivity health check |
+| `GET` / `PUT` | `/api/v1/hedging/policy` | Read or update Simple & Advanced hedging policies and live token bucket |
+| `GET` / `POST` / `DELETE` | `/api/v1/api-keys` | List, create (raw key returned once, SHA-256 hashed), or revoke client API keys |
+| `GET` | `/api/v1/analytics/overview?range=1h\|24h\|7d\|30d` | Real KPI metrics, latency percentiles, provider comparison & recent errors |
+| `GET` | `/api/v1/analytics/usage?range=...&providerId=...` | Token volume, estimated USD cost breakdown, hedge overhead & budget progress |
+| `GET` | `/api/v1/logs` & `/api/v1/logs/{requestId}` | Searchable request logs and execution timelines (no raw prompts stored) |
+| `GET` / `PUT` | `/api/v1/settings` | Monthly cost limit, alert threshold, and prompt privacy preference |
+
+---
+
+## 6. Prometheus Metrics (`GET /actuator/prometheus`)
 
 | Metric Name | Type | Tags | Description |
 |---|---|---|---|

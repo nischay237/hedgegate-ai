@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -27,8 +28,11 @@ public class InferenceGatewayController {
     }
 
     @PostMapping("/inference")
-    public Mono<ResponseEntity<InferenceResponse>> infer(@Valid @RequestBody InferenceRequest request) {
-        return gatewayService.executeInference(request)
+    public Mono<ResponseEntity<InferenceResponse>> infer(
+            @Valid @RequestBody InferenceRequest request,
+            @RequestHeader(value = "X-API-Key", required = false) String apiKey
+    ) {
+        return gatewayService.executeInference(request, apiKey)
                 .map(response -> ResponseEntity.ok()
                         .header(CorrelationContext.HEDGEGATE_PROVIDER_HEADER, response.providerId())
                         .header(CorrelationContext.HEDGEGATE_HEDGED_HEADER, String.valueOf(response.hedged()))
