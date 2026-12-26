@@ -1,5 +1,6 @@
 package com.hedgegate.gateway.config;
 
+import com.hedgegate.gateway.provider.ProviderProtocol;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -191,6 +192,11 @@ public class HedgeGateProperties {
         private String defaultModel;
 
         @NotNull
+        private ProviderProtocol protocol = ProviderProtocol.MOCK;
+
+        private String apiKey = "";
+
+        @NotNull
         private Duration connectTimeout = Duration.ofSeconds(2);
 
         @NotNull
@@ -244,6 +250,37 @@ public class HedgeGateProperties {
 
         public void setDefaultModel(String defaultModel) {
             this.defaultModel = defaultModel;
+        }
+
+        public ProviderProtocol getProtocol() {
+            return protocol;
+        }
+
+        public void setProtocol(ProviderProtocol protocol) {
+            this.protocol = protocol;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        @Override
+        public String toString() {
+            return "ProviderEndpointConfig{"
+                    + "id='" + id + '\''
+                    + ", displayName='" + displayName + '\''
+                    + ", protocol=" + protocol
+                    + ", baseUrl='" + baseUrl + '\''
+                    + ", inferencePath='" + inferencePath + '\''
+                    + ", healthPath='" + healthPath + '\''
+                    + ", defaultModel='" + defaultModel + '\''
+                    + ", apiKeyConfigured=" + (apiKey != null && !apiKey.isBlank())
+                    + ", enabled=" + enabled
+                    + '}';
         }
 
         public Duration getConnectTimeout() {

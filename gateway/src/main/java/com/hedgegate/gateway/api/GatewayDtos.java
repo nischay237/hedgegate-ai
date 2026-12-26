@@ -1,5 +1,6 @@
 package com.hedgegate.gateway.api;
 
+import com.hedgegate.gateway.provider.ProviderProtocol;
 import com.hedgegate.gateway.provider.ProviderRole;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -63,6 +64,7 @@ public final class GatewayDtos {
             String id,
             String displayName,
             ProviderRole role,
+            ProviderProtocol protocol,
             String baseUrl,
             String defaultModel,
             boolean enabled,

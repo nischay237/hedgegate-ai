@@ -1,5 +1,7 @@
 target/
 */target/
+.env
+.env.local
 .idea/
 *.iml
 .vscode/

@@ -1,10 +1,16 @@
 package com.hedgegate.gateway.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hedgegate.gateway.config.HedgeGateProperties.ProviderEndpointConfig;
 import com.hedgegate.gateway.provider.BackupProvider;
 import com.hedgegate.gateway.provider.HttpInferenceClient;
 import com.hedgegate.gateway.provider.InferenceProvider;
+import com.hedgegate.gateway.provider.OpenAiCompatibleClient;
+import com.hedgegate.gateway.provider.OpenAiCompatibleInferenceProvider;
 import com.hedgegate.gateway.provider.PrimaryProvider;
+import com.hedgegate.gateway.provider.ProviderProtocol;
 import com.hedgegate.gateway.provider.ProviderRegistry;
+import com.hedgegate.gateway.provider.ProviderRole;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,13 +25,37 @@ public class GatewayProviderConfiguration {
     }
 
     @Bean
-    public PrimaryProvider primaryProvider(HedgeGateProperties properties, HttpInferenceClient httpClient) {
-        return new PrimaryProvider(properties.getProviders().getPrimary(), httpClient);
+    public OpenAiCompatibleClient openAiCompatibleClient(
+            WebClient.Builder webClientBuilder,
+            ObjectMapper objectMapper
+    ) {
+        return new OpenAiCompatibleClient(webClientBuilder, objectMapper);
     }
 
-    @Bean
-    public BackupProvider backupProvider(HedgeGateProperties properties, HttpInferenceClient httpClient) {
-        return new BackupProvider(properties.getProviders().getBackup(), httpClient);
+    @Bean("primaryInferenceProvider")
+    public InferenceProvider primaryInferenceProvider(
+            HedgeGateProperties properties,
+            HttpInferenceClient httpClient,
+            OpenAiCompatibleClient openAiClient
+    ) {
+        ProviderEndpointConfig cfg = properties.getProviders().getPrimary();
+        if (cfg.getProtocol() == ProviderProtocol.OPENAI_COMPATIBLE) {
+            return new OpenAiCompatibleInferenceProvider(cfg, ProviderRole.PRIMARY, openAiClient);
+        }
+        return new PrimaryProvider(cfg, httpClient);
+    }
+
+    @Bean("backupInferenceProvider")
+    public InferenceProvider backupInferenceProvider(
+            HedgeGateProperties properties,
+            HttpInferenceClient httpClient,
+            OpenAiCompatibleClient openAiClient
+    ) {
+        ProviderEndpointConfig cfg = properties.getProviders().getBackup();
+        if (cfg.getProtocol() == ProviderProtocol.OPENAI_COMPATIBLE) {
+            return new OpenAiCompatibleInferenceProvider(cfg, ProviderRole.BACKUP, openAiClient);
+        }
+        return new BackupProvider(cfg, httpClient);
     }
 
     @Bean

@@ -1,0 +1,35 @@
+# Optional manual smoke-test profile for real OpenAI-compatible providers.
+# Activate with: SPRING_PROFILES_ACTIVE=openai
+# Never commit real API keys; supply them via environment variables.
+
+hedgegate:
+  hedging:
+    delay-ms: ${HEDGEGATE_HEDGING_DELAY_MS:1200}
+    timeout-ms: ${HEDGEGATE_HEDGING_TIMEOUT_MS:20000}
+    max-budget-percent: ${HEDGEGATE_HEDGING_MAX_BUDGET_PERCENT:10}
+    max-tokens: ${HEDGEGATE_HEDGING_MAX_TOKENS:10}
+  providers:
+    primary:
+      id: ${HEDGEGATE_PRIMARY_ID:primary-openai-compat}
+      display-name: ${HEDGEGATE_PRIMARY_NAME:OpenAI-Compatible Primary}
+      protocol: OPENAI_COMPATIBLE
+      base-url: ${HEDGEGATE_PRIMARY_BASE_URL:https://api.openai.com}
+      api-key: ${HEDGEGATE_PRIMARY_API_KEY:}
+      inference-path: ${HEDGEGATE_PRIMARY_INFER_PATH:/v1/chat/completions}
+      health-path: ${HEDGEGATE_PRIMARY_HEALTH_PATH:/v1/models}
+      default-model: ${HEDGEGATE_PRIMARY_MODEL:gpt-4o-mini}
+      connect-timeout: ${HEDGEGATE_PRIMARY_CONNECT_TIMEOUT:5s}
+      response-timeout: ${HEDGEGATE_PRIMARY_RESPONSE_TIMEOUT:20s}
+      enabled: ${HEDGEGATE_PRIMARY_ENABLED:true}
+    backup:
+      id: ${HEDGEGATE_BACKUP_ID:backup-openai-compat}
+      display-name: ${HEDGEGATE_BACKUP_NAME:OpenAI-Compatible Backup}
+      protocol: ${HEDGEGATE_BACKUP_PROTOCOL:OPENAI_COMPATIBLE}
+      base-url: ${HEDGEGATE_BACKUP_BASE_URL:https://api.groq.com/openai}
+      api-key: ${HEDGEGATE_BACKUP_API_KEY:}
+      inference-path: ${HEDGEGATE_BACKUP_INFER_PATH:/v1/chat/completions}
+      health-path: ${HEDGEGATE_BACKUP_HEALTH_PATH:/v1/models}
+      default-model: ${HEDGEGATE_BACKUP_MODEL:llama-3.1-8b-instant}
+      connect-timeout: ${HEDGEGATE_BACKUP_CONNECT_TIMEOUT:5s}
+      response-timeout: ${HEDGEGATE_BACKUP_RESPONSE_TIMEOUT:20s}
+      enabled: ${HEDGEGATE_BACKUP_ENABLED:false}

@@ -3,6 +3,7 @@ package com.hedgegate.gateway.api;
 import com.hedgegate.gateway.api.GatewayDtos.ApiErrorResponse;
 import com.hedgegate.gateway.api.GatewayDtos.FieldValidationError;
 import com.hedgegate.gateway.observability.CorrelationContext;
+import com.hedgegate.gateway.observability.SecretRedactor;
 import com.hedgegate.gateway.provider.ProviderExceptions.ProviderInvocationException;
 import com.hedgegate.gateway.provider.ProviderExceptions.ProviderNotFoundException;
 import com.hedgegate.gateway.provider.ProviderExceptions.ProviderUnavailableException;
@@ -89,16 +90,18 @@ public class GlobalExceptionHandler {
             ProviderInvocationException ex,
             ServerWebExchange exchange
     ) {
+        String safeMessage = SecretRedactor.redact(ex.getMessage());
         log.warn(
-                "Upstream provider invocation failed providerId={} status={} message={}",
+                "Upstream provider invocation failed providerId={} status={} code={} message={}",
                 ex.getProviderId(),
                 ex.getStatus(),
-                ex.getMessage()
+                ex.getErrorCode(),
+                safeMessage
         );
         return Mono.just(buildResponse(
                 ex.getStatus(),
-                "PROVIDER_INVOCATION_FAILED",
-                ex.getMessage(),
+                ex.getErrorCode(),
+                safeMessage,
                 exchange,
                 List.of()
         ));

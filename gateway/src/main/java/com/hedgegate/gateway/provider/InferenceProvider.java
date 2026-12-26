@@ -16,6 +16,10 @@ public interface InferenceProvider {
 
     ProviderRole role();
 
+    default ProviderProtocol protocol() {
+        return ProviderProtocol.MOCK;
+    }
+
     String baseUrl();
 
     String defaultModel();

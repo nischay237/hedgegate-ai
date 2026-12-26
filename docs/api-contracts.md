@@ -1,4 +1,4 @@
-# HedgeGate AI — API Contracts & Observability
+# HedgeGate AI — API Contracts, Error Codes & Metrics
 
 All gateway responses echo `X-Request-Id` and `X-Correlation-Id`. Successful `POST /api/v1/inference` responses additionally include:
 
@@ -7,17 +7,14 @@ All gateway responses echo `X-Request-Id` and `X-Correlation-Id`. Successful `PO
 
 ---
 
-## 1. Execute Inference
-
-- **Endpoint**: `POST /api/v1/inference`
-- **Content-Type**: `application/json`
+## 1. Execute Inference (`POST /api/v1/inference`)
 
 ### Request Body
 
 ```json
 {
   "prompt": "Explain tail latency hedging.",
-  "model": "hedgegate-gpt-primary",
+  "model": "gpt-4o-mini",
   "providerId": null,
   "temperature": 0.2,
   "maxTokens": 256,
@@ -27,51 +24,64 @@ All gateway responses echo `X-Request-Id` and `X-Correlation-Id`. Successful `PO
 }
 ```
 
-### Response (`200 OK`)
+### Normalized Response (`200 OK`)
+
+Identical schema regardless of whether the winning provider uses `MOCK` or `OPENAI_COMPATIBLE`:
 
 ```json
 {
   "requestId": "9f6c30f0-5a8b-4a31-a8d7-8ce019098c91",
-  "correlationId": "demo-corr-1",
-  "providerId": "backup-claude-compat",
-  "providerRole": "BACKUP",
-  "model": "hedgegate-claude-backup",
-  "output": "[mock-backup] Processed prompt: Explain tail latency hedging.",
+  "correlationId": "smoke-openai-001",
+  "providerId": "primary-openai-compat",
+  "providerRole": "PRIMARY",
+  "model": "gpt-4o-mini",
+  "output": "Speculative request hedging dispatches a backup request when the primary exceeds a latency threshold...",
   "usage": {
-    "promptTokens": 4,
-    "completionTokens": 8,
-    "totalTokens": 12
+    "promptTokens": 12,
+    "completionTokens": 31,
+    "totalTokens": 43
   },
-  "providerLatencyMs": 78,
-  "totalLatencyMs": 233,
-  "completedAt": "2026-12-26T18:45:00Z",
-  "hedged": true,
-  "routingDecision": "BACKUP_HEDGE_WIN"
+  "providerLatencyMs": 412,
+  "totalLatencyMs": 418,
+  "completedAt": "2026-12-26T19:15:00Z",
+  "hedged": false,
+  "routingDecision": "PRIMARY_WIN_BEFORE_HEDGE"
 }
 ```
 
-Possible `routingDecision` values:
-- `PRIMARY_WIN_BEFORE_HEDGE`
-- `PRIMARY_WIN_AFTER_HEDGE`
-- `BACKUP_HEDGE_WIN`
-- `BACKUP_FAILOVER_ON_ERROR`
-- `BACKUP_CIRCUIT_OPEN`
-- `EXPLICIT_PROVIDER`
-- `PRIMARY_DIRECT`
+---
+
+## 2. List Configured Providers (`GET /api/v1/providers`)
+
+Returns provider metadata including `protocol` (`MOCK` or `OPENAI_COMPATIBLE`), `baseUrl`, `defaultModel`, `enabled`, and `defaultRoute`. API keys are **never** included.
+
+## 3. Aggregated Gateway & Provider Health (`GET /api/v1/health`)
+
+Probes `GET /health` for `MOCK` providers and `GET /v1/models` (with Bearer auth when configured) for `OPENAI_COMPATIBLE` providers. Returns `200 UP`, `200 DEGRADED`, or `503 DOWN`.
 
 ---
 
-## 2. List Configured Providers
+## 4. Standardized Error Codes (`ApiErrorResponse`)
 
-- **Endpoint**: `GET /api/v1/providers`
+All upstream error messages are passed through `SecretRedactor` before logging or serialization.
 
-## 3. Aggregated Gateway & Provider Health
+| HTTP Status | Error `code` | Trigger |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | Blank prompt, invalid temperature/maxTokens |
+| `404` | `PROVIDER_NOT_FOUND` | Unknown `providerId` |
+| `429` | `PROVIDER_RATE_LIMITED` | Upstream HTTP 429 (includes `retryAfter` and sanitized provider detail) |
+| `502` | `PROVIDER_UNAUTHORIZED` | Upstream HTTP 401 (credentials rejected) |
+| `502` | `PROVIDER_FORBIDDEN` | Upstream HTTP 403 (access denied) |
+| `502` | `PROVIDER_UPSTREAM_ERROR` | Upstream HTTP 5xx failure |
+| `502` | `PROVIDER_CONNECTION_FAILED` | Connection refused / DNS / network transport failure |
+| `502` | `PROVIDER_MALFORMED_RESPONSE` | Upstream returned invalid JSON |
+| `502` | `PROVIDER_EMPTY_RESPONSE` | Empty HTTP body or missing completion content |
+| `503` | `PROVIDER_UNAVAILABLE` | Requested provider is disabled |
+| `504` | `PROVIDER_TIMEOUT` | Upstream 504 or gateway hard timeout exceeded |
 
-- **Endpoint**: `GET /api/v1/health` (`200 UP`, `200 DEGRADED`, or `503 DOWN`)
+---
 
-## 4. Prometheus Metrics
-
-- **Endpoint**: `GET /actuator/prometheus`
+## 5. Prometheus Metrics (`GET /actuator/prometheus`)
 
 | Metric Name | Type | Tags | Description |
 |---|---|---|---|

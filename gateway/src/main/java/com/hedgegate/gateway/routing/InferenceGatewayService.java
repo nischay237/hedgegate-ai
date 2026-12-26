@@ -100,6 +100,7 @@ public class InferenceGatewayService {
                         p.id(),
                         p.displayName(),
                         p.role(),
+                        p.protocol(),
                         p.baseUrl(),
                         p.defaultModel(),
                         p.enabled(),

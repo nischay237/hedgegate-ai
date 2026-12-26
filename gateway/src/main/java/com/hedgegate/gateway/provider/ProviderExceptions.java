@@ -34,19 +34,35 @@ public final class ProviderExceptions {
     }
 
     public static class ProviderInvocationException extends RuntimeException {
+        public static final String DEFAULT_ERROR_CODE = "PROVIDER_INVOCATION_FAILED";
+
         private final String providerId;
         private final HttpStatus status;
+        private final String errorCode;
 
-        public ProviderInvocationException(String providerId, HttpStatus status, String message, Throwable cause) {
+        public ProviderInvocationException(
+                String providerId,
+                HttpStatus status,
+                String errorCode,
+                String message,
+                Throwable cause
+        ) {
             super(message, cause);
             this.providerId = providerId;
             this.status = status;
+            this.errorCode = (errorCode == null || errorCode.isBlank()) ? DEFAULT_ERROR_CODE : errorCode;
+        }
+
+        public ProviderInvocationException(String providerId, HttpStatus status, String errorCode, String message) {
+            this(providerId, status, errorCode, message, null);
+        }
+
+        public ProviderInvocationException(String providerId, HttpStatus status, String message, Throwable cause) {
+            this(providerId, status, DEFAULT_ERROR_CODE, message, cause);
         }
 
         public ProviderInvocationException(String providerId, HttpStatus status, String message) {
-            super(message);
-            this.providerId = providerId;
-            this.status = status;
+            this(providerId, status, DEFAULT_ERROR_CODE, message, null);
         }
 
         public String getProviderId() {
@@ -55,6 +71,10 @@ public final class ProviderExceptions {
 
         public HttpStatus getStatus() {
             return status;
+        }
+
+        public String getErrorCode() {
+            return errorCode;
         }
     }
 }
